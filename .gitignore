@@ -17,6 +17,7 @@ exports/
 output/
 private/
 tmp/
+ref/
 
 # Common data file formats: add synthetic fixtures deliberately if needed
 *.csv
