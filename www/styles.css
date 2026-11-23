@@ -119,6 +119,82 @@
   margin-top: 0.75rem;
 }
 
+/* Enhanced record exploration */
+
+.explorer-filters {
+  padding: 1rem;
+  background: #f5f7fa;
+  border: 1px solid #dce2e8;
+  border-radius: 6px;
+}
+
+.explorer-filters h5 {
+  margin-bottom: 1rem;
+}
+
+.explorer-filters .shiny-input-container {
+  width: 100%;
+}
+
+.explorer-main {
+  min-width: 0;
+}
+
+.column-options {
+  margin-bottom: 1rem;
+}
+
+.column-options > summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.column-options .shiny-input-container {
+  width: 100%;
+}
+
+.record-control-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.record-detail-button {
+  white-space: nowrap;
+}
+
+.clinical-text-panel {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.75rem;
+  background: #f5f6f7;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  font-family: inherit;
+  color: #212529;
+}
+
+.modal-body details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.modal-body details[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+/* Keep long source-field values readable in detail tables. */
+.modal-body table.dataTable td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .explorer-filters {
+    margin-bottom: 1rem;
+  }
+}
+
 @media (max-width: 768px) {
   .app-toolbar {
     align-items: flex-start;
@@ -221,4 +297,129 @@ input:focus-visible,
 select:focus-visible {
   outline: 3px solid #005fcc;
   outline-offset: 2px;
+}
+
+/* Distinct black Details control */
+
+.record-detail-button {
+  color: #000000 !important;
+  border: 1px solid #000000 !important;
+  background-color: #ffffff !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.record-detail-button:hover,
+.record-detail-button:active {
+  color: #ffffff !important;
+  background-color: #000000 !important;
+}
+
+/* Modal heading and red close control */
+
+.record-modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+
+.modal-header .modal-title {
+  width: 100%;
+}
+
+.record-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: #ffffff !important;
+  background-color: #b42318 !important;
+  border: 1px solid #b42318 !important;
+  border-radius: 4px;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.record-modal-close:hover {
+  background-color: #8f1c13 !important;
+  border-color: #8f1c13 !important;
+}
+
+/* Complaint uses the same boxed clinical presentation */
+
+.complaint-panel {
+  background-color: #eef3f8;
+  border-color: #c7d5e3;
+}
+
+/* Light-red Close button in the record-details modal */
+
+.record-details-close {
+  color: #782020 !important;
+  background-color: #fbe4e4 !important;
+  border: 1px solid #d99b9b !important;
+  border-radius: 6px;
+}
+
+.record-details-close:hover,
+.record-details-close:active {
+  color: #601919 !important;
+  background-color: #f5cece !important;
+  border-color: #bf7777 !important;
+}
+
+
+/* Clinical fields: full width, wrapped text, content-sized height */
+
+.record-detail-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+
+  height: auto;
+  max-height: none;
+
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+
+  overflow: visible;
+
+  padding: 1rem;
+  line-height: 1.5;
+  font-family: inherit;
+}
+
+
+/* Clearly outlined, rounded Details button */
+
+.record-detail-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0.35rem 0.8rem;
+  border: 1.5px solid #000000 !important;
+  border-radius: 8px !important;
+
+  color: #000000 !important;
+  background-color: #ffffff !important;
+
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.record-detail-button:hover,
+.record-detail-button:active {
+  color: #ffffff !important;
+  background-color: #000000 !important;
 }
