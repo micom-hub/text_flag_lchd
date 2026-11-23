@@ -1,0 +1,224 @@
+/* www/styles.css */
+
+/* Main page */
+
+.app-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.app-brand h3 {
+  margin: 0;
+}
+
+.app-brand p {
+  margin: 0.25rem 0 0;
+  color: #495057;
+}
+
+.upload-toolbar {
+  text-align: right;
+}
+
+.upload-toolbar .shiny-text-output {
+  margin-top: 0.35rem;
+  max-width: 260px;
+  overflow-wrap: anywhere;
+  color: #495057;
+  font-size: 0.8rem;
+}
+
+.explorer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.explorer-heading .shiny-text-output {
+  font-size: 0.9rem;
+  font-weight: normal;
+}
+
+.explorer-empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: #495057;
+}
+
+/* Upload modal */
+
+.supplemental-section {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+}
+
+.supplemental-section summary,
+.upload-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.supplemental-content {
+  padding-top: 1rem;
+}
+
+/* Index selection */
+
+.index-case-cell {
+  text-align: center;
+}
+
+.index-case-checkbox {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #005a9c;
+}
+
+/* Investigation builder */
+
+.index-case-summary {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 6px;
+  background: #eef3f8;
+}
+
+.index-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.record-id-label {
+  font-family: monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.upload-details {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+}
+
+.upload-details > div {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 768px) {
+  .app-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .upload-toolbar {
+    text-align: left;
+  }
+
+  .index-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.department-logo {
+  max-height: 64px;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.header-subtitle {
+  color: #495057;
+  font-size: 0.95rem;
+}
+
+.application-notice {
+  margin: 0.5rem 1.5rem 1rem;
+  padding: 0.75rem 1rem;
+  background: #fff7df;
+  border-left: 4px solid #8a6500;
+  border-radius: 4px;
+  color: #433500;
+}
+
+
+.dataset-summary {
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  background: #eef3f8;
+  border-radius: 4px;
+}
+
+.explorer-cell {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.narrative-panel {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 1rem;
+  background: #f5f6f7;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  color: #212529;
+  font-family: inherit;
+}
+
+.narrative-panel .shiny-text-output {
+  white-space: pre-wrap;
+}
+
+.dataTables_wrapper {
+  width: 100%;
+}
+
+/* Simplified upload details */
+
+.upload-details {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.upload-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.upload-details-content {
+  padding-top: 1rem;
+}
+
+.upload-details-content h5 {
+  margin-top: 1rem;
+}
+
+
+/* Preserve a visible keyboard focus indicator. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #005fcc;
+  outline-offset: 2px;
+}

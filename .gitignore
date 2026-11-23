@@ -1,0 +1,39 @@
+# R session artifacts
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Secrets and local environment configuration
+.Renviron
+.env
+.env.*
+
+# Sensitive/local data directories
+data/
+data-raw/
+uploads/
+exports/
+output/
+private/
+tmp/
+
+# Common data file formats: add synthetic fixtures deliberately if needed
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.rds
+*.rda
+*.RData
+
+# Local deployment settings
+rsconnect/
+
+# Dependency cache; retain renv.lock and renv bootstrap files
+renv/library/
+renv/staging/
+
+# Operating system artifacts
+.DS_Store
+Thumbs.db
