@@ -5,28 +5,26 @@ Stage 1 Shiny application for Livingston County surveillance record review.
 ## Scope
 
 Implemented:
-- MSSS CSV, XLSX, and XLS upload.
-- Excel worksheet selection.
-- Source column mapping.
-- Data validation and standardization.
-- Source-record provenance.
+- MSSS csv/excel upload dialog
+- specifications for excel worksheet page (if multiple)
 - Spreadsheet-style exploration.
-- Full-record inspection.
+- Detailed record inspection view
+- Shell of cohort builder
+- Index case selector
+- Optional ME / EMS data upload dialog
 
 Not yet implemented:
-- Medical examiner or EMS integration.
-- Person/event linkage.
-- Narrative relevance rules.
-- Record exclusions.
-- Index-case similarity.
-- Investigation cohorts or exports.
-- Automated Quarto reporting.
+- Person/event linkage by joining datastreams together 
+- "Relevance" filters 
+- Textual filters to display hits for words + surrounding context
+- Record exclusion filters
+- Index-case similarity features
+- Investigation cohorts features
 
 ## Requirements
 
-Use a current supported R release.
 
-Install dependencies from the repository root:
+Install the following packages:
 
 ```r
 install.packages(c(
