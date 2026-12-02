@@ -423,3 +423,63 @@ select:focus-visible {
   color: #ffffff !important;
   background-color: #000000 !important;
 }
+
+.explorer-filters,
+.index-case-summary {
+  background-color: var(--workflow-tertiary);
+}
+
+.card-header {
+  border-bottom: 2px solid var(--workflow-primary);
+}
+
+mark {
+  color: #212529;
+  background-color: var(--workflow-secondary);
+  padding: 0.05rem 0.15rem;
+  border-radius: 2px;
+}
+
+.workflow-context-cell {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  max-width: 550px;
+  vertical-align: top;
+}
+
+.record-detail-text {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  background-color: var(--workflow-tertiary);
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  line-height: 1.5;
+}
+
+.record-detail-button {
+  color: #000000 !important;
+  background-color: #ffffff !important;
+  border: 1.5px solid #000000 !important;
+  border-radius: 8px !important;
+  padding: 0.35rem 0.8rem;
+  font-weight: 600;
+}
+
+.record-detail-button:hover {
+  color: #ffffff !important;
+  background-color: #000000 !important;
+}
+
+.record-details-close {
+  color: #782020 !important;
+  background-color: #fbe4e4 !important;
+  border: 1px solid #d99b9b !important;
+  border-radius: 6px;
+}

@@ -1,1287 +1,876 @@
 # R/mod_explorer.R
-#
-# Enhanced MSSS record exploration.
-#
-# Required packages:
-#   shiny, bslib, DT, dplyr, purrr, tibble,
-#   htmltools, jsonlite
-#
-# Required helper:
-#   pretty_datetime()
-#
-# Expected dataset structure:
-#   dataset()$standard
-#   dataset()$raw
-#   dataset()$issues
-#   dataset()$metadata$timezone
-#
-# The standardized and original source tables must retain matching
-# row order.
-#
-# Record Number is a display label:
-#   - assigned chronologically across the complete imported dataset;
-#   - missing encounter timestamps appear at the end;
-#   - ties retain source-row order;
-#   - filters do not renumber records.
-#
-# Internal record_id values continue to identify records for actions.
-
-
-# ==================================================================
-# UI
-# ==================================================================
 
 explorer_ui <- function(id) {
   ns <- shiny::NS(id)
 
-  # Scope styling to this explorer and its record-details modal.
-  explorer_selector <- paste0("#", ns("container"))
-  details_selector <- paste0("#", ns("record_details_content"))
-
-  scoped_css <- paste0(
-    explorer_selector,
-    " .record-detail-button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.35rem 0.8rem;
-      border: 1.5px solid #000000 !important;
-      border-radius: 8px !important;
-      color: #000000 !important;
-      background-color: #ffffff !important;
-      font-weight: 600;
-      line-height: 1.25;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-
-    ",
-    explorer_selector,
-    " .record-detail-button:hover,
-    ",
-    explorer_selector,
-    " .record-detail-button:active {
-      color: #ffffff !important;
-      background-color: #000000 !important;
-    }
-
-    ",
-    details_selector,
-    " .record-detail-text {
-      display: block;
-      box-sizing: border-box;
-      width: 100%;
-      min-width: 0;
-      max-width: 100%;
-      height: auto;
-      max-height: none;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      word-break: normal;
-      overflow: visible;
-      padding: 1rem;
-      line-height: 1.5;
-      font-family: inherit;
-      color: #212529;
-      background-color: #f5f6f7;
-      border: 1px solid #ced4da;
-      border-radius: 4px;
-    }
-
-    ",
-    details_selector,
-    " .complaint-panel {
-      background-color: #eef3f8;
-      border-color: #c7d5e3;
-    }
-
-    #shiny-modal .record-details-close {
-      color: #782020 !important;
-      background-color: #fbe4e4 !important;
-      border: 1px solid #d99b9b !important;
-      border-radius: 6px;
-    }
-
-    #shiny-modal .record-details-close:hover,
-    #shiny-modal .record-details-close:active {
-      color: #601919 !important;
-      background-color: #f5cece !important;
-      border-color: #bf7777 !important;
-    }
-
-    ",
-    details_selector,
-    " table.dataTable td {
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }"
-  )
-
   shiny::tagList(
-    shiny::tags$style(
-      htmltools::HTML(scoped_css)
+    shiny::tags$p(
+      class = "small text-muted",
+      "Local workflow state is saved on this workstation. ",
+      "Use one application session at a time."
     ),
 
-    shiny::tags$div(
-      id = ns("container"),
+    bslib::navset_tab(
+      id = ns("workspace"),
 
-      shiny::uiOutput(ns("empty_state")),
-
-      shiny::conditionalPanel(
-        condition = sprintf(
-          "output['%s'] === true",
-          ns("has_dataset")
-        ),
+      bslib::nav_panel(
+        "Record explorer",
+        value = "explorer",
 
         bslib::card(
-          bslib::card_header(
-            shiny::tags$div(
-              class = "explorer-heading",
-              shiny::tags$strong("MSSS Record Explorer"),
-              shiny::textOutput(ns("record_count"))
-            )
-          ),
+          bslib::card_header("MSSS Record Explorer"),
+
+          shiny::textOutput(ns("counts")),
 
           bslib::layout_columns(
             col_widths = c(3, 9),
 
-            shiny::tags$aside(
-              class = "explorer-filters",
-              `aria-label` = "Record filters",
-
-              shiny::tags$h5("Filters"),
-
-              shiny::uiOutput(ns("filters_ui")),
-
-              shiny::actionButton(
-                inputId = ns("reset_filters"),
-                label = "Reset filters",
-                class = "btn-outline-secondary btn-sm"
-              ),
-
-              shiny::tags$p(
-                class = "small text-muted mt-3",
-                "Filters affect this view only. ",
-                "No source records are removed."
-              )
-            ),
-
             shiny::tags$div(
-              class = "explorer-main",
+              class = "explorer-filters",
+
+              shiny::selectInput(ns("view"), "Saved view", choices = NULL),
+              shiny::actionButton(ns("load_view"), "Load"),
+              shiny::actionButton(ns("save_view"), "Save current view"),
+              shiny::actionButton(ns("delete_view"), "Delete saved view"),
+
+              shiny::tags$hr(),
+
+              shiny::uiOutput(ns("filters")),
+
+              shiny::textInput(
+                ns("query"),
+                "Search clinical fields",
+                placeholder = "die; hopeless"
+              ),
 
               shiny::tags$p(
                 class = "small text-muted",
-                "Open Details to review a complete record. ",
-                "Check Index to explore an investigation around that record."
+                "Literal, case-insensitive substring search. ",
+                "Separate alternatives with semicolons. ",
+                "No stemming, semantic interpretation, or automatic negation."
               ),
 
+              shiny::selectInput(
+                ns("flag_filter"),
+                "Rule flags",
+                choices = c(
+                  "All records" = "all",
+                  "Flagged" = "flagged",
+                  "Not flagged" = "unflagged"
+                )
+              ),
+
+              shiny::selectInput(
+                ns("status"),
+                "Review queue",
+                choices = c(
+                  "All" = "all",
+                  "Not reviewed" = "not_reviewed",
+                  "Reviewed relevant" = "relevant",
+                  "Reviewed not relevant" = "not_relevant",
+                  "Needs follow-up" = "follow_up"
+                )
+              ),
+
+              shiny::selectInput(
+                ns("exclusion"),
+                "Exclusions",
+                choices = c(
+                  "Active records" = "active",
+                  "Excluded records" = "excluded",
+                  "All records" = "all"
+                )
+              ),
+
+              shiny::checkboxInput(
+                ns("recent_first"),
+                "Show recent encounters first",
+                TRUE
+              ),
+
+              shiny::actionButton(ns("reset"), "Reset filters"),
+              shiny::actionButton(ns("undo"), "Undo last workflow action")
+            ),
+
+            shiny::tags$div(
+              shiny::textOutput(ns("filter_summary")),
+
               shiny::tags$details(
-                class = "column-options",
-
-                shiny::tags$summary("Choose table columns"),
-
+                shiny::tags$summary("Visible columns"),
                 shiny::selectizeInput(
-                  inputId = ns("columns"),
-                  label = "Visible fields",
+                  ns("columns"),
+                  "Fields",
                   choices = NULL,
-                  multiple = TRUE,
-                  options = list(
-                    plugins = list("remove_button")
-                  )
+                  multiple = TRUE
                 )
               ),
 
               DT::DTOutput(ns("table")),
 
+              shiny::tags$p(
+                class = "small text-muted",
+                "Rule flags are provisional demonstration rules. ",
+                "They are separate from reviewer judgments and are not risk scores."
+              ),
+
               shiny::tags$details(
-                class = "upload-details",
-
-                shiny::tags$summary("Import details"),
-
-                shiny::uiOutput(ns("supplemental_status")),
-
-                DT::DTOutput(ns("validation"))
+                shiny::tags$summary("Import validation"),
+                DT::DTOutput(ns("issues"))
               )
             )
           )
         )
+      ),
+
+      bslib::nav_panel(
+        "Investigation workspace",
+        value = "investigation",
+        cohort_builder_ui(ns("cohorts"))
       )
     )
   )
 }
 
-
-# ==================================================================
-# SERVER
-# ==================================================================
-
-explorer_server <- function(id, dataset) {
+explorer_server <- function(
+  id,
+  dataset,
+  state_path = "local_data/workflow_state.rds",
+  views_path = "local_data/saved_views.json"
+) {
   shiny::moduleServer(id, function(input, output, session) {
-    detail_id <- shiny::reactiveVal(NULL)
+    state <- shiny::reactiveVal(workflow_read_state(state_path))
+    views <- shiny::reactiveVal(workflow_read_views(views_path))
+    undo_state <- shiny::reactiveVal(NULL)
     index_id <- shiny::reactiveVal(NULL)
+    detail_id <- shiny::reactiveVal(NULL)
 
-    field_labels <- c(
-      record_id = "Record ID",
-      record_number = "Record Number",
-      event_datetime = "Encounter",
-      event_date = "Encounter date",
-      age_years = "Age (years)",
-      facility = "Facility",
-      facility_code = "Facility code",
-      complaint = "Current complaint",
-      initial_complaint = "Initial complaint",
-      narrative = "Clinical narrative",
-      diagnosis = "Diagnosis",
-      encounter_reason = "Encounter reason",
-      home_zip = "Assigned/home ZIP",
-      reported_zip = "Reported ZIP",
-      sex = "Sex / gender",
-      race = "Race",
-      ethnicity = "Ethnicity",
-      source_type = "Source",
-      source_row = "Source row",
-      exact_duplicate_source_row = "Exact source duplicate"
-    )
+    commit <- function(next_state, remember = TRUE) {
+      previous <- state()
 
-    readable_label <- function(fields) {
-      labels <- unname(field_labels[fields])
-      missing <- is.na(labels)
-      labels[missing] <- fields[missing]
-      labels
+      # Disk write succeeds before the in-memory state changes.
+      workflow_write_rds(next_state, state_path)
+
+      if (remember) {
+        undo_state(previous)
+      }
+      state(next_state)
     }
 
-    # --------------------------------------------------------------
-    # Chronological record numbering
-    # --------------------------------------------------------------
-
-    numbered_records <- shiny::reactive({
+    base_records <- shiny::reactive({
       shiny::req(dataset())
-
-      records <- dataset()$standard
-
-      chronological_order <- order(
-        records$event_datetime,
-        seq_len(nrow(records)),
-        na.last = TRUE
-      )
-
-      records |>
-        dplyr::mutate(
-          record_number = match(
-            seq_len(nrow(records)),
-            chronological_order
-          )
-        )
+      workflow_relevance(workflow_records(dataset()))
     })
 
-    available_fields <- shiny::reactive({
-      shiny::req(dataset())
-
-      setdiff(
-        names(numbered_records()),
-        c("record_id", "record_number")
-      )
-    })
-
-    date_bounds <- shiny::reactive({
-      shiny::req(dataset())
-
-      dates <- numbered_records()$event_date
-      dates <- dates[!is.na(dates)]
-
-      if (length(dates) == 0L) {
-        return(NULL)
-      }
-
-      range(dates)
-    })
-
-    age_upper_bound <- shiny::reactive({
-      shiny::req(dataset())
-
-      ages <- numbered_records()$age_years
-      ages <- ages[is.finite(ages)]
-
-      if (length(ages) == 0L) {
-        return(120)
-      }
-
-      max(1, ceiling(max(ages)))
-    })
-
-    # --------------------------------------------------------------
-    # Dataset availability and defaults
-    # --------------------------------------------------------------
-
-    output$has_dataset <- shiny::reactive({
-      !is.null(dataset())
-    })
-
-    shiny::outputOptions(
-      output,
-      "has_dataset",
-      suspendWhenHidden = FALSE
-    )
-
-    output$empty_state <- shiny::renderUI({
-      if (!is.null(dataset())) {
-        return(NULL)
-      }
-
-      shiny::tags$div(
-        class = "explorer-empty",
-
-        shiny::tags$h4("Start with an MSSS file"),
-
-        shiny::tags$p(
-          "Use “Upload new MSSS file” above to load records."
-        )
-      )
+    records <- shiny::reactive({
+      workflow_review_table(base_records(), state())
     })
 
     shiny::observeEvent(
       dataset(),
       {
-        detail_id(NULL)
         index_id(NULL)
+        detail_id(NULL)
 
         if (is.null(dataset())) {
           return()
         }
 
-        fields <- available_fields()
-
-        defaults <- c(
-          "event_datetime",
+        fields <- c(
+          "event_date",
           "age_years",
           "facility",
           "complaint",
           "home_zip",
-          "sex"
-        )
-
-        # A named list maps display labels to underlying field names.
-        choices <- stats::setNames(
-          as.list(fields),
-          readable_label(fields)
+          "sex",
+          "flag_reason",
+          "review_status"
         )
 
         shiny::updateSelectizeInput(
           session,
           "columns",
-          choices = choices,
-          selected = intersect(defaults, fields),
-          server = TRUE
+          choices = as.list(fields),
+          selected = c("event_date", "age_years", "facility", "complaint")
         )
       },
       ignoreNULL = FALSE
     )
 
-    # --------------------------------------------------------------
-    # Built-in filter controls
-    # --------------------------------------------------------------
-
-    output$filters_ui <- shiny::renderUI({
+    output$filters <- shiny::renderUI({
       shiny::req(dataset())
+      data <- base_records()
 
-      records <- numbered_records()
-      bounds <- date_bounds()
-
-      facilities <- sort(unique(
-        records$facility[
-          !is.na(records$facility) &
-            records$facility != ""
-        ]
-      ))
-
-      zips <- sort(unique(
-        records$home_zip[
-          !is.na(records$home_zip) &
-            records$home_zip != ""
-        ]
-      ))
+      dates <- data$event_date[!is.na(data$event_date)]
+      bounds <- if (length(dates)) range(dates) else NULL
 
       shiny::tagList(
         if (!is.null(bounds)) {
           shiny::dateRangeInput(
-            inputId = session$ns("date_range"),
-            label = "Encounter dates",
-            start = bounds[[1L]],
-            end = bounds[[2L]],
-            min = bounds[[1L]],
-            max = bounds[[2L]]
-          )
-        } else {
-          shiny::tags$p(
-            class = "small text-muted",
-            "No usable encounter dates are available."
+            session$ns("dates"),
+            "Encounter dates",
+            start = bounds[1],
+            end = bounds[2]
           )
         },
 
         shiny::checkboxInput(
-          inputId = session$ns("include_missing_dates"),
-          label = "Include missing encounter dates",
-          value = TRUE
-        ),
-
-        shiny::tags$hr(),
-
-        shiny::checkboxInput(
-          inputId = session$ns("apply_age"),
-          label = "Filter by age",
-          value = FALSE
-        ),
-
-        shiny::sliderInput(
-          inputId = session$ns("age_range"),
-          label = "Age range — years",
-          min = 0,
-          max = age_upper_bound(),
-          value = c(0, age_upper_bound()),
-          step = 1
+          session$ns("missing_dates"),
+          "Include missing dates",
+          TRUE
         ),
 
         shiny::checkboxInput(
-          inputId = session$ns("include_missing_age"),
-          label = "Include missing ages",
-          value = TRUE
+          session$ns("age_enabled"),
+          "Apply age filter",
+          FALSE
         ),
-
-        shiny::tags$hr(),
-
-        shiny::selectizeInput(
-          inputId = session$ns("facilities"),
-          label = "Facility",
-          choices = facilities,
-          selected = character(),
-          multiple = TRUE,
-          options = list(
-            placeholder = "All facilities",
-            plugins = list("remove_button")
-          )
+        shiny::numericInput(session$ns("age_min"), "Minimum age", 0, min = 0),
+        shiny::numericInput(session$ns("age_max"), "Maximum age", 24, min = 0),
+        shiny::checkboxInput(
+          session$ns("missing_age"),
+          "Include missing ages",
+          TRUE
         ),
 
         shiny::selectizeInput(
-          inputId = session$ns("zips"),
-          label = "Assigned/home ZIP",
-          choices = zips,
-          selected = character(),
-          multiple = TRUE,
+          session$ns("facilities"),
+          "Facilities",
+          choices = sort(unique(stats::na.omit(data$facility))),
+          multiple = TRUE
+        ),
+
+        shiny::selectizeInput(
+          session$ns("zips"),
+          "Assigned/home ZIP",
+          choices = sort(unique(stats::na.omit(data$home_zip))),
+          multiple = TRUE
+        )
+      )
+    })
+
+    filtered <- shiny::reactive({
+      data <- records()
+
+      if (length(input$dates) == 2L && !anyNA(input$dates)) {
+        keep <- !is.na(data$event_date) &
+          data$event_date >= input$dates[1] &
+          data$event_date <= input$dates[2]
+
+        if (isTRUE(input$missing_dates)) {
+          keep <- keep | is.na(data$event_date)
+        }
+        data <- data[keep %in% TRUE, , drop = FALSE]
+      }
+
+      if (isTRUE(input$age_enabled)) {
+        shiny::req(
+          is.finite(input$age_min),
+          is.finite(input$age_max),
+          input$age_min <= input$age_max
+        )
+
+        keep <- !is.na(data$age_years) &
+          data$age_years >= input$age_min &
+          data$age_years <= input$age_max
+
+        if (isTRUE(input$missing_age)) {
+          keep <- keep | is.na(data$age_years)
+        }
+        data <- data[keep %in% TRUE, , drop = FALSE]
+      }
+
+      if (length(input$facilities)) {
+        data <- data[data$facility %in% input$facilities, , drop = FALSE]
+      }
+
+      if (length(input$zips)) {
+        data <- data[data$home_zip %in% input$zips, , drop = FALSE]
+      }
+
+      if (identical(input$flag_filter, "flagged")) {
+        data <- data[data$rule_flag, , drop = FALSE]
+      }
+      if (identical(input$flag_filter, "unflagged")) {
+        data <- data[!data$rule_flag, , drop = FALSE]
+      }
+
+      if (!is.null(input$status) && input$status != "all") {
+        data <- data[data$review_status == input$status, , drop = FALSE]
+      }
+
+      if (identical(input$exclusion, "active")) {
+        data <- data[!data$excluded, , drop = FALSE]
+      }
+      if (identical(input$exclusion, "excluded")) {
+        data <- data[data$excluded, , drop = FALSE]
+      }
+
+      terms <- workflow_terms(input$query)
+      if (length(terms)) {
+        keep <- rep(FALSE, nrow(data))
+        for (field in intersect(workflow_search_fields, names(data))) {
+          keep <- keep | workflow_hits(data[[field]], terms)
+        }
+        data <- data[keep, , drop = FALSE]
+      }
+
+      if (isTRUE(input$recent_first)) {
+        data <- data[order(-data$record_number), , drop = FALSE]
+        # Missing dates belong after dated encounters.
+        data <- data[order(is.na(data$event_date)), , drop = FALSE]
+      } else {
+        data <- data[order(data$record_number), , drop = FALSE]
+      }
+
+      data
+    })
+
+    output$counts <- shiny::renderText({
+      data <- records()
+      paste(
+        nrow(filtered()),
+        "displayed /",
+        nrow(data),
+        "loaded;",
+        sum(data$review_status == "not_reviewed"),
+        "not reviewed;",
+        sum(data$excluded),
+        "excluded;",
+        sum(data$rule_flag),
+        "rule flagged"
+      )
+    })
+
+    output$filter_summary <- shiny::renderText({
+      pieces <- c(
+        paste("Queue:", input$status),
+        paste("Flags:", input$flag_filter),
+        paste("Exclusions:", input$exclusion)
+      )
+      if (nzchar(input$query %||% "")) {
+        pieces <- c(pieces, paste("Search:", input$query))
+      }
+      if (length(input$facilities)) {
+        pieces <- c(
+          pieces,
+          paste("Facilities:", paste(input$facilities, collapse = ", "))
+        )
+      }
+      if (length(input$zips)) {
+        pieces <- c(pieces, paste("ZIP:", paste(input$zips, collapse = ", ")))
+      }
+      paste(pieces, collapse = " · ")
+    })
+
+    action_html <- function(label, class, id) {
+      paste0(
+        '<button type="button" class="btn btn-sm ',
+        class,
+        '" data-id="',
+        as.character(htmltools::htmlEscape(id, attribute = TRUE)),
+        '">',
+        label,
+        "</button>"
+      )
+    }
+
+    output$table <- DT::renderDT(
+      {
+        data <- filtered()
+
+        fields <- intersect(input$columns, names(data))
+        display <- data |>
+          dplyr::select(dplyr::all_of(c("record_number", fields)))
+
+        display$Details <- vapply(
+          data$record_id,
+          function(id) {
+            action_html("Details", "record-detail-button explorer-details", id)
+          },
+          character(1)
+        )
+
+        display$Index <- vapply(
+          data$record_id,
+          function(id) {
+            action_html("Index", "btn-outline-primary explorer-index", id)
+          },
+          character(1)
+        )
+
+        display$Exclude <- vapply(
+          seq_len(nrow(data)),
+          function(i) {
+            action_html(
+              if (data$excluded[i]) "Restore" else "−",
+              "btn-outline-danger explorer-exclude",
+              data$record_id[i]
+            )
+          },
+          character(1)
+        )
+
+        terms <- workflow_terms(input$query)
+
+        if (length(terms)) {
+          display$Context <- vapply(
+            seq_len(nrow(data)),
+            function(i) workflow_record_context(data[i, , drop = FALSE], terms),
+            character(1)
+          )
+        }
+
+        names(display)[1] <- "Record Number"
+
+        html_columns <- which(
+          names(display) %in% c("Details", "Index", "Exclude", "Context")
+        )
+
+        map <- c(
+          "explorer-details" = "details",
+          "explorer-index" = "index",
+          "explorer-exclude" = "exclude"
+        )
+
+        callback <- DT::JS(paste(
+          vapply(
+            names(map),
+            function(class) {
+              target <- jsonlite::toJSON(
+                session$ns(map[[class]]),
+                auto_unbox = TRUE
+              )
+              sprintf(
+                "table.on('click','button.%s',function(){
+                Shiny.setInputValue(%s,$(this).attr('data-id'),{priority:'event'});
+              });",
+                class,
+                target
+              )
+            },
+            character(1)
+          ),
+          collapse = "\n"
+        ))
+
+        DT::datatable(
+          display,
+          rownames = FALSE,
+          escape = setdiff(seq_len(ncol(display)), html_columns),
+          selection = "none",
+          callback = callback,
           options = list(
-            placeholder = "All ZIP codes",
-            plugins = list("remove_button")
+            pageLength = 15,
+            scrollX = TRUE,
+            ordering = FALSE,
+            searching = FALSE,
+            columnDefs = list(
+              list(
+                targets = html_columns - 1L,
+                className = "workflow-context-cell"
+              )
+            )
+          )
+        )
+      },
+      server = TRUE
+    )
+
+    valid_id <- function(id) {
+      is.character(id) &&
+        length(id) == 1L &&
+        !is.na(id) &&
+        id %in% records()$record_id
+    }
+
+    open_details <- function(id) {
+      shiny::req(valid_id(id))
+      detail_id(id)
+
+      data <- records()
+      position <- match(id, data$record_id)
+      record <- data[position, , drop = FALSE]
+      review <- state()$reviews[[id]]
+
+      terms <- unique(c(
+        workflow_terms(input$query),
+        if (record$rule_flag) {
+          c("suicid", "self harm", "self-harm")
+        } else {
+          character()
+        }
+      ))
+
+      clinical <- lapply(
+        c(
+          complaint = "Current complaint",
+          narrative = "Clinical narrative",
+          diagnosis = "Diagnosis",
+          encounter_reason = "Encounter reason"
+        ) |>
+          names(),
+        function(field) {
+          labels <- c(
+            complaint = "Current complaint",
+            narrative = "Clinical narrative",
+            diagnosis = "Diagnosis",
+            encounter_reason = "Encounter reason"
+          )
+
+          shiny::tagList(
+            shiny::tags$h5(labels[[field]]),
+            shiny::tags$div(
+              class = "record-detail-text",
+              htmltools::HTML(workflow_highlight(record[[field]][[1L]], terms))
+            )
+          )
+        }
+      )
+
+      shiny::showModal(shiny::modalDialog(
+        title = paste("Record", record$record_number),
+        size = "l",
+        easyClose = TRUE,
+
+        shiny::tags$p(
+          paste(
+            "Encounter:",
+            workflow_value(record$event_datetime),
+            "| Age:",
+            workflow_value(record$age_years),
+            "| Facility:",
+            workflow_value(record$facility)
           )
         ),
+
+        shiny::tags$p(
+          paste(
+            "Rule explanation:",
+            if (record$rule_flag) record$flag_reason else "No rule flag"
+          )
+        ),
+
+        clinical,
 
         shiny::tags$p(
           class = "small text-muted",
-          "Selecting facilities or ZIP codes requires a matching value. ",
-          "Records missing that selected field will not be displayed."
-        )
-      )
-    })
-
-    default_true <- function(value) {
-      if (is.null(value)) {
-        TRUE
-      } else {
-        isTRUE(value)
-      }
-    }
-
-    # --------------------------------------------------------------
-    # Apply filters without modifying the source dataset
-    # --------------------------------------------------------------
-
-    filtered_records <- shiny::reactive({
-      shiny::req(dataset())
-
-      records <- numbered_records()
-      dates <- input$date_range
-
-      if (length(dates) == 2L && !anyNA(dates)) {
-        include_missing <- default_true(
-          input$include_missing_dates
-        )
-
-        records <- records |>
-          dplyr::filter(
-            (!is.na(.data$event_date) &
-              .data$event_date >= .env$dates[[1L]] &
-              .data$event_date <= .env$dates[[2L]]) |
-              (.env$include_missing &
-                is.na(.data$event_date))
-          )
-      } else if (identical(input$include_missing_dates, FALSE)) {
-        records <- records |>
-          dplyr::filter(
-            !is.na(.data$event_date)
-          )
-      }
-
-      if (
-        isTRUE(input$apply_age) &&
-          length(input$age_range) == 2L &&
-          !anyNA(input$age_range)
-      ) {
-        ages <- input$age_range
-
-        include_missing <- default_true(
-          input$include_missing_age
-        )
-
-        records <- records |>
-          dplyr::filter(
-            (!is.na(.data$age_years) &
-              .data$age_years >= .env$ages[[1L]] &
-              .data$age_years <= .env$ages[[2L]]) |
-              (.env$include_missing &
-                is.na(.data$age_years))
-          )
-      } else if (identical(input$include_missing_age, FALSE)) {
-        records <- records |>
-          dplyr::filter(
-            !is.na(.data$age_years)
-          )
-      }
-
-      if (length(input$facilities) > 0L) {
-        selected_facilities <- input$facilities
-
-        records <- records |>
-          dplyr::filter(
-            .data$facility %in% .env$selected_facilities
-          )
-      }
-
-      if (length(input$zips) > 0L) {
-        selected_zips <- input$zips
-
-        records <- records |>
-          dplyr::filter(
-            .data$home_zip %in% .env$selected_zips
-          )
-      }
-
-      records
-    })
-
-    # --------------------------------------------------------------
-    # Prepare display fields and row controls
-    # --------------------------------------------------------------
-
-    table_data <- shiny::reactive({
-      shiny::req(dataset())
-
-      columns <- intersect(
-        input$columns,
-        available_fields()
-      )
-
-      filtered <- filtered_records()
-
-      records <- filtered |>
-        dplyr::select(
-          dplyr::all_of(
-            c("record_number", columns)
-          )
-        )
-
-      if ("event_datetime" %in% names(records)) {
-        records$event_datetime <- pretty_datetime(
-          records$event_datetime,
-          timezone = dataset()$metadata$timezone
-        )
-      }
-
-      active_index <- index_id()
-
-      # map_chr() returns character(0) when no records match.
-      # This avoids creating phantom controls for an empty table.
-      index_controls <- purrr::map_chr(
-        seq_len(nrow(filtered)),
-        function(row) {
-          id <- filtered$record_id[[row]]
-          number <- filtered$record_number[[row]]
-
-          escaped_id <- as.character(
-            htmltools::htmlEscape(
-              id,
-              attribute = TRUE
-            )
-          )
-
-          checked <- if (
-            !is.null(active_index) &&
-              identical(id, active_index)
-          ) {
-            " checked"
-          } else {
-            ""
-          }
-
-          paste0(
-            '<input type="checkbox" ',
-            'class="index-case-checkbox" ',
-            'data-record-id="',
-            escaped_id,
-            '" ',
-            'aria-label="Select record ',
-            number,
-            ' as index case"',
-            checked,
-            ">"
-          )
-        }
-      )
-
-      detail_controls <- purrr::map_chr(
-        seq_len(nrow(filtered)),
-        function(row) {
-          escaped_id <- as.character(
-            htmltools::htmlEscape(
-              filtered$record_id[[row]],
-              attribute = TRUE
-            )
-          )
-
-          number <- filtered$record_number[[row]]
-
-          paste0(
-            '<button type="button" ',
-            'class="btn btn-sm record-detail-button" ',
-            'data-record-id="',
-            escaped_id,
-            '" ',
-            'aria-label="View details for record ',
-            number,
-            '">',
-            "Details",
-            "</button>"
-          )
-        }
-      )
-
-      dplyr::bind_cols(
-        tibble::tibble(
-          Index = index_controls,
-          Review = detail_controls
-        ),
-        records
-      )
-    })
-
-    # --------------------------------------------------------------
-    # Main table
-    # --------------------------------------------------------------
-
-    output$record_count <- shiny::renderText({
-      shiny::req(dataset())
-
-      loaded <- nrow(numbered_records())
-      filtered <- nrow(filtered_records())
-
-      paste0(
-        format(filtered, big.mark = ","),
-        " match filters · ",
-        format(loaded, big.mark = ","),
-        " loaded"
-      )
-    })
-
-    # DT's own footer reports the additional search-filtered count.
-    # The heading reports the built-in filter count.
-    output$table <- DT::renderDT(
-      {
-        shiny::req(dataset())
-
-        displayed <- table_data()
-
-        index_input <- jsonlite::toJSON(
-          session$ns("index_case"),
-          auto_unbox = TRUE
-        )
-
-        detail_input <- jsonlite::toJSON(
-          session$ns("detail_record"),
-          auto_unbox = TRUE
-        )
-
-        callback <- DT::JS(
-          sprintf(
-            "
-          table.on(
-            'change.miIndex',
-            'input.index-case-checkbox',
-            function() {
-              var id = $(this).attr('data-record-id');
-
-              table.$('input.index-case-checkbox')
-                .not(this)
-                .prop('checked', false);
-
-              Shiny.setInputValue(
-                %s,
-                this.checked ? id : null,
-                {priority: 'event'}
-              );
-            }
-          );
-
-          table.on(
-            'click.miDetails',
-            'button.record-detail-button',
-            function() {
-              Shiny.setInputValue(
-                %s,
-                $(this).attr('data-record-id'),
-                {priority: 'event'}
-              );
-            }
-          );
-          ",
-            index_input,
-            detail_input
-          )
-        )
-
-        labels <- c(
-          "Index",
-          "Review",
-          readable_label(
-            names(displayed)[-(1:2)]
-          )
-        )
-
-        DT::datatable(
-          displayed,
-          colnames = labels,
-          rownames = FALSE,
-
-          # Render only generated row controls as HTML.
-          # All record fields remain escaped.
-          escape = seq.int(3L, ncol(displayed)),
-
-          selection = "none",
-          callback = callback,
-
-          options = list(
-            pageLength = 15,
-            lengthMenu = c(15, 25, 50, 100),
-            scrollX = TRUE,
-            autoWidth = TRUE,
-
-            # Zero-based column index:
-            # Index = 0, Review = 1, Record Number = 2.
-            order = list(
-              list(2L, "asc")
-            ),
-
-            search = list(
-              regex = FALSE,
-              smart = TRUE
-            ),
-
-            columnDefs = list(
-              list(
-                targets = c(0, 1),
-                orderable = FALSE,
-                searchable = FALSE,
-                className = "record-control-cell"
-              ),
-
-              list(
-                targets = "_all",
-                className = "explorer-cell"
-              )
-            ),
-
-            language = list(
-              search = "Search visible fields:",
-              emptyTable = "No records match the selected filters.",
-              zeroRecords = "No records match this search."
-            )
-          )
-        )
-      },
-      server = TRUE
-    )
-
-    # --------------------------------------------------------------
-    # Reset filters
-    # --------------------------------------------------------------
-
-    shiny::observeEvent(input$reset_filters, {
-      shiny::req(dataset())
-
-      bounds <- date_bounds()
-
-      if (!is.null(bounds)) {
-        shiny::updateDateRangeInput(
-          session,
-          "date_range",
-          start = bounds[[1L]],
-          end = bounds[[2L]]
-        )
-      }
-
-      shiny::updateCheckboxInput(
-        session,
-        "include_missing_dates",
-        value = TRUE
-      )
-
-      shiny::updateCheckboxInput(
-        session,
-        "apply_age",
-        value = FALSE
-      )
-
-      shiny::updateSliderInput(
-        session,
-        "age_range",
-        value = c(0, age_upper_bound())
-      )
-
-      shiny::updateCheckboxInput(
-        session,
-        "include_missing_age",
-        value = TRUE
-      )
-
-      shiny::updateSelectizeInput(
-        session,
-        "facilities",
-        selected = character()
-      )
-
-      shiny::updateSelectizeInput(
-        session,
-        "zips",
-        selected = character()
-      )
-
-      proxy <- DT::dataTableProxy(
-        "table",
-        session = session
-      )
-
-      DT::updateSearch(
-        proxy,
-        keywords = list(
-          global = ""
-        )
-      )
-    })
-
-    # --------------------------------------------------------------
-    # Resolve records by internal ID
-    # --------------------------------------------------------------
-
-    valid_record_id <- function(id) {
-      !is.null(dataset()) &&
-        is.character(id) &&
-        length(id) == 1L &&
-        !is.na(id) &&
-        id %in% dataset()$standard$record_id
-    }
-
-    get_record <- function(id) {
-      shiny::req(valid_record_id(id))
-
-      records <- numbered_records()
-
-      position <- match(
-        id,
-        records$record_id
-      )
-
-      list(
-        standard = records[
-          position,
-          ,
-          drop = FALSE
-        ],
-
-        raw = dataset()$raw[
-          position,
-          ,
-          drop = FALSE
-        ]
-      )
-    }
-
-    selected_detail <- shiny::reactive({
-      get_record(detail_id())
-    })
-
-    display_value <- function(value) {
-      if (
-        length(value) == 0L ||
-          is.na(value[[1L]])
-      ) {
-        return("Not available")
-      }
-
-      if (inherits(value, "POSIXt")) {
-        return(
-          pretty_datetime(
-            value,
-            timezone = dataset()$metadata$timezone
-          )[[1L]]
-        )
-      }
-
-      text <- as.character(value[[1L]])
-
-      if (!nzchar(trimws(text))) {
-        return("Not available")
-      }
-
-      text
-    }
-
-    summary_ui <- function(record) {
-      shiny::tags$div(
-        class = "index-case-summary",
-
-        shiny::tags$h5(
-          paste(
-            "Record",
-            record$record_number[[1L]]
-          )
+          "Highlighted terms can occur in negated or historical statements. ",
+          "Review context; the application does not determine intent."
         ),
 
-        shiny::tags$div(
-          class = "index-summary-grid",
-
-          shiny::tags$div(
-            shiny::tags$strong("Encounter"),
-            shiny::tags$div(
-              display_value(record$event_datetime)
-            )
+        shiny::selectInput(
+          session$ns("review_status"),
+          "Reviewer judgment",
+          choices = c(
+            "Not reviewed" = "not_reviewed",
+            "Reviewed relevant" = "relevant",
+            "Reviewed not relevant" = "not_relevant",
+            "Needs follow-up" = "follow_up"
           ),
+          selected = record$review_status
+        ),
 
-          shiny::tags$div(
-            shiny::tags$strong("Age"),
-            shiny::tags$div(
-              display_value(record$age_years)
-            )
-          ),
+        shiny::textAreaInput(
+          session$ns("review_notes"),
+          "Review notes",
+          value = review$notes %||% "",
+          rows = 3
+        ),
 
-          shiny::tags$div(
-            shiny::tags$strong("Facility"),
-            shiny::tags$div(
-              display_value(record$facility)
-            )
-          ),
+        shiny::tags$details(
+          shiny::tags$summary("Complete source record"),
+          DT::DTOutput(session$ns("source_detail"))
+        ),
 
-          shiny::tags$div(
-            shiny::tags$strong("Assigned/home ZIP"),
-            shiny::tags$div(
-              display_value(record$home_zip)
-            )
+        footer = shiny::tagList(
+          shiny::actionButton(session$ns("save_review"), "Save review"),
+          shiny::actionButton(session$ns("detail_index"), "Use as index"),
+          htmltools::tagAppendAttributes(
+            shiny::modalButton("Close"),
+            class = "record-details-close"
           )
         )
-      )
+      ))
     }
 
-    # --------------------------------------------------------------
-    # Independent record-details modal
-    # --------------------------------------------------------------
-
-    show_record_details <- function(id) {
-      detail_id(id)
-
-      record <- get_record(id)$standard
-
-      shiny::showModal(
-        shiny::modalDialog(
-          title = "Record details",
-          size = "l",
-          easyClose = TRUE,
-
-          shiny::tags$div(
-            id = session$ns("record_details_content"),
-
-            summary_ui(record),
-
-            shiny::tags$h5("Current complaint"),
-            shiny::tags$pre(
-              class = paste(
-                "clinical-text-panel",
-                "complaint-panel",
-                "record-detail-text"
-              ),
-              display_value(record$complaint)
-            ),
-
-            shiny::tags$h5("Clinical narrative"),
-            shiny::tags$pre(
-              class = "narrative-panel record-detail-text",
-              display_value(record$narrative)
-            ),
-
-            shiny::tags$h5("Diagnosis"),
-            shiny::tags$pre(
-              class = "clinical-text-panel record-detail-text",
-              display_value(record$diagnosis)
-            ),
-
-            shiny::tags$h5("Encounter reason"),
-            shiny::tags$pre(
-              class = "clinical-text-panel record-detail-text",
-              display_value(record$encounter_reason)
-            ),
-
-            shiny::tags$details(
-              class = "mt-3",
-
-              shiny::tags$summary(
-                "Complete original source record"
-              ),
-
-              DT::DTOutput(
-                session$ns("source_detail")
-              )
-            )
-          ),
-
-          footer = shiny::tagList(
-            shiny::actionButton(
-              inputId = session$ns("use_detail_as_index"),
-              label = "Use as index case",
-              class = "btn-primary"
-            ),
-
-            htmltools::tagAppendAttributes(
-              shiny::modalButton("Close"),
-              class = "record-details-close"
-            )
-          )
-        )
-      )
-    }
-
-    shiny::observeEvent(input$detail_record, {
-      if (valid_record_id(input$detail_record)) {
-        show_record_details(
-          input$detail_record
-        )
-      }
-    })
+    shiny::observeEvent(input$details, open_details(input$details))
 
     output$source_detail <- DT::renderDT(
       {
-        record <- selected_detail()$raw
-
-        detail <- tibble::tibble(
-          Source_field = names(record),
-
-          Value = purrr::map_chr(
-            record,
-            display_value
-          )
-        )
+        shiny::req(valid_id(detail_id()))
+        position <- match(detail_id(), records()$record_id)
+        raw <- dataset()$raw[position, , drop = FALSE]
 
         DT::datatable(
-          detail,
-          colnames = c("Source field", "Value"),
+          data.frame(
+            Field = names(raw),
+            Value = vapply(raw, workflow_value, character(1))
+          ),
           rownames = FALSE,
           escape = TRUE,
           selection = "none",
-
-          options = list(
-            pageLength = 10,
-            searching = TRUE,
-            ordering = FALSE,
-            scrollX = TRUE,
-            autoWidth = FALSE
-          )
+          options = list(pageLength = 10, scrollX = TRUE, ordering = FALSE)
         )
       },
       server = TRUE
     )
 
-    # --------------------------------------------------------------
-    # Investigation builder preview
-    # --------------------------------------------------------------
+    shiny::observeEvent(input$save_review, {
+      id <- detail_id()
+      shiny::req(valid_id(id))
 
-    show_investigation_builder <- function(id) {
-      record <- get_record(id)$standard
+      s <- state()
+      review <- s$reviews[[id]]
+      if (is.null(review)) {
+        review <- list()
+      }
 
-      shiny::showModal(
-        shiny::modalDialog(
-          title = "Investigation cohort builder",
-          size = "l",
-          easyClose = TRUE,
+      review$status <- input$review_status
+      review$notes <- input$review_notes
+      review$updated_at <- as.character(Sys.time())
+      review$rule_version <- "demo-relevance-1"
 
-          summary_ui(record),
+      s$reviews[[id]] <- review
+      commit(s)
+      shiny::removeModal()
+    })
 
-          shiny::tags$p(
-            class = "small text-muted",
-            "The index case is selected. Similarity searching and ",
-            "cohort additions are not implemented yet."
-          ),
-
-          shiny::checkboxGroupInput(
-            inputId = session$ns("similarity_options"),
-            label = "Similarity criteria",
-
-            choices = c(
-              "Similar age" = "age",
-              "Nearby encounter date" = "date",
-              "Same facility" = "facility",
-              "Same assigned/home ZIP" = "zip",
-              "Same ICD-10 code" = "icd"
-            ),
-
-            selected = c("age", "date")
-          ),
-
-          bslib::layout_columns(
-            col_widths = c(6, 6),
-
-            shiny::numericInput(
-              inputId = session$ns("age_tolerance"),
-              label = "Age difference — years",
-              value = 2,
-              min = 0,
-              step = 1
-            ),
-
-            shiny::numericInput(
-              inputId = session$ns("date_tolerance"),
-              label = "Encounter window — days",
-              value = 30,
-              min = 0,
-              step = 1
-            )
-          ),
-
-          shiny::tags$button(
-            type = "button",
-            class = "btn btn-outline-primary",
-            disabled = "disabled",
-            "Find similar records — coming next"
-          ),
-
-          shiny::tags$hr(),
-
-          shiny::tags$h5("Investigation cohort"),
-
-          shiny::tags$p(
-            "No cohort has been created and no records have been added."
-          ),
-
-          footer = shiny::tagList(
-            shiny::actionButton(
-              inputId = session$ns("review_index"),
-              label = "Review index record",
-              class = "btn-outline-secondary"
-            ),
-
-            shiny::modalButton("Back to explorer")
-          )
-        )
+    set_index <- function(id) {
+      shiny::req(valid_id(id))
+      index_id(id)
+      shiny::removeModal()
+      bslib::nav_select(
+        session$ns("workspace"),
+        selected = "investigation",
+        session = session
       )
     }
 
-    shiny::observeEvent(
-      input$index_case,
-      {
-        id <- input$index_case
+    shiny::observeEvent(input$index, set_index(input$index))
+    shiny::observeEvent(input$detail_index, set_index(detail_id()))
 
-        if (is.null(id)) {
-          index_id(NULL)
-          return()
-        }
+    exclusion_target <- shiny::reactiveVal(NULL)
 
-        if (valid_record_id(id)) {
-          index_id(id)
-          show_investigation_builder(id)
-        }
-      },
-      ignoreNULL = FALSE
-    )
+    shiny::observeEvent(input$exclude, {
+      shiny::req(valid_id(input$exclude))
+      id <- input$exclude
 
-    shiny::observeEvent(input$use_detail_as_index, {
-      id <- detail_id()
+      s <- state()
+      review <- s$reviews[[id]]
+      if (is.null(review)) {
+        review <- list()
+      }
 
-      if (valid_record_id(id)) {
-        index_id(id)
-        show_investigation_builder(id)
+      if (isTRUE(review$excluded)) {
+        review$excluded <- FALSE
+        review$updated_at <- as.character(Sys.time())
+        s$reviews[[id]] <- review
+        commit(s)
+        return()
+      }
+
+      exclusion_target(id)
+
+      shiny::showModal(shiny::modalDialog(
+        title = "Exclude from surveillance view",
+        shiny::textAreaInput(
+          session$ns("exclusion_reason"),
+          "Reason",
+          rows = 3
+        ),
+        shiny::tags$p("Cohort memberships and source records are unchanged."),
+        footer = shiny::tagList(
+          shiny::modalButton("Cancel"),
+          shiny::actionButton(session$ns("confirm_exclusion"), "Exclude")
+        )
+      ))
+    })
+
+    shiny::observeEvent(input$confirm_exclusion, {
+      id <- exclusion_target()
+      shiny::req(valid_id(id))
+
+      s <- state()
+      review <- s$reviews[[id]]
+      if (is.null(review)) {
+        review <- list()
+      }
+
+      review$excluded <- TRUE
+      review$exclusion_reason <- input$exclusion_reason
+      review$updated_at <- as.character(Sys.time())
+
+      s$reviews[[id]] <- review
+      commit(s)
+      shiny::removeModal()
+    })
+
+    shiny::observeEvent(input$undo, {
+      previous <- undo_state()
+      shiny::req(previous)
+
+      commit(previous, remember = FALSE)
+      undo_state(NULL)
+      shiny::showNotification("Last workflow action undone.")
+    })
+
+    reset_filters <- function() {
+      data <- base_records()
+      dates <- data$event_date[!is.na(data$event_date)]
+
+      if (length(dates)) {
+        shiny::updateDateRangeInput(
+          session,
+          "dates",
+          start = min(dates),
+          end = max(dates)
+        )
+      }
+
+      shiny::updateCheckboxInput(session, "missing_dates", value = TRUE)
+      shiny::updateCheckboxInput(session, "age_enabled", value = FALSE)
+      shiny::updateNumericInput(session, "age_min", value = 0)
+      shiny::updateNumericInput(session, "age_max", value = 24)
+      shiny::updateCheckboxInput(session, "missing_age", value = TRUE)
+      shiny::updateSelectizeInput(session, "facilities", selected = character())
+      shiny::updateSelectizeInput(session, "zips", selected = character())
+      shiny::updateTextInput(session, "query", value = "")
+      shiny::updateSelectInput(session, "flag_filter", selected = "all")
+      shiny::updateSelectInput(session, "status", selected = "all")
+      shiny::updateSelectInput(session, "exclusion", selected = "active")
+    }
+
+    shiny::observeEvent(input$reset, reset_filters())
+
+    current_view <- function() {
+      list(
+        dates = as.character(input$dates),
+        missing_dates = input$missing_dates,
+        age_enabled = input$age_enabled,
+        age_min = input$age_min,
+        age_max = input$age_max,
+        missing_age = input$missing_age,
+        facilities = input$facilities,
+        zips = input$zips,
+        query = input$query,
+        flag_filter = input$flag_filter,
+        status = input$status,
+        exclusion = input$exclusion,
+        recent_first = input$recent_first,
+        columns = input$columns
+      )
+    }
+
+    shiny::observe({
+      names <- names(views())
+      selected <- shiny::isolate(input$view)
+      if (!selected %in% names) {
+        selected <- if (length(names)) names[[1L]] else ""
+      }
+
+      shiny::updateSelectInput(
+        session,
+        "view",
+        choices = as.list(names),
+        selected = selected
+      )
+    })
+
+    shiny::observeEvent(input$save_view, {
+      shiny::req(dataset())
+
+      shiny::showModal(shiny::modalDialog(
+        title = "Save current view",
+        shiny::textInput(session$ns("view_name"), "Name"),
+        shiny::tags$p(
+          "Using an existing name replaces that saved configuration."
+        ),
+        footer = shiny::tagList(
+          shiny::modalButton("Cancel"),
+          shiny::actionButton(session$ns("confirm_view"), "Save")
+        )
+      ))
+    })
+
+    shiny::observeEvent(input$confirm_view, {
+      name <- trimws(input$view_name)
+      shiny::req(nzchar(name))
+
+      next_views <- views()
+      next_views[[name]] <- current_view()
+
+      workflow_write_views(next_views, views_path)
+      views(next_views)
+      shiny::removeModal()
+    })
+
+    shiny::observeEvent(input$load_view, {
+      shiny::req(dataset())
+      view <- views()[[input$view]]
+      shiny::req(view)
+
+      flatten <- function(x) unlist(x, use.names = FALSE)
+
+      dates <- as.Date(flatten(view$dates))
+      if (length(dates) == 2L) {
+        shiny::updateDateRangeInput(
+          session,
+          "dates",
+          start = dates[1],
+          end = dates[2]
+        )
+      }
+
+      for (name in c(
+        "missing_dates",
+        "age_enabled",
+        "missing_age",
+        "recent_first"
+      )) {
+        shiny::updateCheckboxInput(session, name, value = isTRUE(view[[name]]))
+      }
+
+      shiny::updateNumericInput(session, "age_min", value = view$age_min)
+      shiny::updateNumericInput(session, "age_max", value = view$age_max)
+
+      for (name in c("facilities", "zips", "columns")) {
+        shiny::updateSelectizeInput(
+          session,
+          name,
+          selected = flatten(view[[name]])
+        )
+      }
+
+      shiny::updateTextInput(session, "query", value = view$query %||% "")
+
+      for (name in c("flag_filter", "status", "exclusion")) {
+        shiny::updateSelectInput(session, name, selected = view[[name]])
       }
     })
 
-    shiny::observeEvent(input$review_index, {
-      id <- index_id()
-
-      if (valid_record_id(id)) {
-        show_record_details(id)
-      }
+    shiny::observeEvent(input$delete_view, {
+      shiny::req(nzchar(input$view))
+      next_views <- views()
+      next_views[[input$view]] <- NULL
+      workflow_write_views(next_views, views_path)
+      views(next_views)
     })
 
-    # --------------------------------------------------------------
-    # Import diagnostics
-    # --------------------------------------------------------------
-
-    output$validation <- DT::renderDT(
+    output$issues <- DT::renderDT(
       {
         shiny::req(dataset())
-
-        DT::datatable(
-          dataset()$issues,
-          rownames = FALSE,
-          escape = TRUE,
-          selection = "none",
-
-          options = list(
-            pageLength = 8,
-            searching = FALSE,
-            ordering = FALSE,
-            scrollX = TRUE
-          )
-        )
+        DT::datatable(dataset()$issues, rownames = FALSE, escape = TRUE)
       },
       server = TRUE
     )
 
-    output$supplemental_status <- shiny::renderUI({
-      shiny::req(dataset())
-
-      supplemental <- dataset()$supplemental
-
-      if (length(supplemental) == 0L) {
-        return(
-          shiny::tags$p(
-            class = "small text-muted",
-            "No supplemental files were selected."
-          )
-        )
-      }
-
-      shiny::tagList(
-        shiny::tags$p(
-          "Supplemental uploads are staged only; ",
-          "they have not been parsed or linked."
-        ),
-
-        shiny::tags$ul(
-          lapply(
-            supplemental,
-            function(file) {
-              shiny::tags$li(
-                paste(
-                  file$source,
-                  "—",
-                  file$filename
-                )
-              )
-            }
-          )
-        )
-      )
-    })
+    cohort_builder_server(
+      "cohorts",
+      records = records,
+      index_id = index_id,
+      state = state,
+      commit = commit,
+      open_details = open_details
+    )
   })
 }

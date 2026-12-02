@@ -13,7 +13,8 @@ required_packages <- c(
   "lubridate",
   "digest",
   "htmltools",
-  "jsonlite"
+  "jsonlite",
+  "yaml"
 )
 
 missing_packages <- required_packages[
@@ -39,15 +40,21 @@ options(shiny.maxRequestSize = 30 * 1024^2)
 
 source("R/helpers.R", local = TRUE)
 source("R/ingestion.R", local = TRUE)
+source("R/workflow_helpers.R", local = TRUE)
 source("R/mod_upload.R", local = TRUE)
+source("R/mod_cohort_builder.R", local = TRUE)
 source("R/mod_explorer.R", local = TRUE)
+
+colors <- workflow_colors("aesthetics.yaml")
 
 ui <- bslib::page_fluid(
   title = "MI-Support Explorer",
 
   theme = bslib::bs_theme(
     version = 5,
-    bootswatch = "flatly"
+    primary = colors$primary,
+    secondary = colors$secondary,
+    "body-bg" = "#FFFFFF"
   ),
 
   tags$head(
@@ -55,6 +62,21 @@ ui <- bslib::page_fluid(
       rel = "stylesheet",
       type = "text/css",
       href = "styles.css"
+    ),
+
+    tags$style(
+      htmltools::HTML(
+        sprintf(
+          ":root {
+        --workflow-primary: %s;
+        --workflow-secondary: %s;
+        --workflow-tertiary: %s;
+      }",
+          colors$primary,
+          colors$secondary,
+          colors$tertiary
+        )
+      )
     )
   ),
 
@@ -81,19 +103,12 @@ ui <- bslib::page_fluid(
     upload_ui("upload")
   ),
 
-  tags$div(
-    class = "application-notice",
-    "Authorized surveillance use only. ",
-    "Record similarity supports review; it does not establish individual ",
-    "risk or social connectedness."
-  ),
-
   explorer_ui("explorer")
 )
 
 server <- function(input, output, session) {
   dataset <- upload_server("upload")
-
+t
   explorer_server(
     id = "explorer",
     dataset = dataset

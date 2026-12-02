@@ -18,6 +18,7 @@ output/
 private/
 tmp/
 ref/
+local_data/
 
 # Common data file formats: add synthetic fixtures deliberately if needed
 *.csv
@@ -38,3 +39,5 @@ renv/staging/
 # Operating system artifacts
 .DS_Store
 Thumbs.db
+/.quarto/
+**/*.quarto_ipynb
