@@ -6,8 +6,7 @@ explorer_ui <- function(id) {
   shiny::tagList(
     shiny::tags$p(
       class = "small text-muted",
-      "Local workflow state is saved on this workstation. ",
-      "Use one application session at a time."
+      "Current explorer state is saved to your app folder"
     ),
 
     bslib::navset_tab(
@@ -466,7 +465,16 @@ explorer_server <- function(
             searching = FALSE,
             columnDefs = list(
               list(
-                targets = html_columns - 1L,
+                targets = which(
+                  names(display) %in% c("Details", "Index", "Exclude")
+                ) -
+                  1L,
+                className = "workflow-action-cell",
+                orderable = FALSE
+              ),
+
+              list(
+                targets = which(names(display) == "Context") - 1L,
                 className = "workflow-context-cell"
               )
             )
@@ -491,6 +499,56 @@ explorer_server <- function(
       position <- match(id, data$record_id)
       record <- data[position, , drop = FALSE]
       review <- state()$reviews[[id]]
+
+      sex_value <- toupper(trimws(
+        as.character(record$sex[[1L]])
+      ))
+
+      sex_label <- dplyr::case_when(
+        sex_value %in% c("M", "MALE") ~ "M",
+        sex_value %in% c("F", "FEMALE") ~ "F",
+        TRUE ~ "Not available / other"
+      )
+
+      icd_codes <- unique(c(
+        workflow_icd_codes(record$diagnosis[[1L]]),
+        workflow_icd_codes(record$encounter_reason[[1L]])
+      ))
+
+      code_label <- if (length(icd_codes)) {
+        paste(icd_codes, collapse = ", ")
+      } else {
+        "Not available"
+      }
+
+      encounter_label <- if (is.na(record$event_datetime[[1L]])) {
+        "Not available"
+      } else {
+        pretty_datetime(
+          record$event_datetime,
+          timezone = dataset()$metadata$timezone
+        )[[1L]]
+      }
+
+      overview_field <- function(label, value, full_width = FALSE) {
+        shiny::tags$div(
+          class = if (full_width) {
+            "record-overview-field record-overview-wide"
+          } else {
+            "record-overview-field"
+          },
+
+          shiny::tags$div(
+            class = "record-overview-label",
+            label
+          ),
+
+          shiny::tags$div(
+            class = "record-overview-value",
+            value
+          )
+        )
+      }
 
       terms <- unique(c(
         workflow_terms(input$query),
@@ -532,21 +590,49 @@ explorer_server <- function(
         size = "l",
         easyClose = TRUE,
 
-        shiny::tags$p(
-          paste(
-            "Encounter:",
-            workflow_value(record$event_datetime),
-            "| Age:",
-            workflow_value(record$age_years),
-            "| Facility:",
-            workflow_value(record$facility)
-          )
-        ),
+        shiny::tags$section(
+          class = "record-overview",
+          `aria-label` = "Record overview",
 
-        shiny::tags$p(
-          paste(
-            "Rule explanation:",
-            if (record$rule_flag) record$flag_reason else "No rule flag"
+          shiny::tags$h5(
+            class = "record-overview-title",
+            "Overview"
+          ),
+
+          shiny::tags$div(
+            class = "record-overview-grid",
+
+            overview_field(
+              "Encounter",
+              encounter_label
+            ),
+
+            overview_field(
+              "Age",
+              workflow_value(record$age_years)
+            ),
+
+            overview_field(
+              "Sex (M/F)",
+              sex_label
+            ),
+
+            overview_field(
+              "Facility",
+              workflow_value(record$facility)
+            ),
+
+            overview_field(
+              "Encounter Reason",
+              workflow_value(record$encounter_reason),
+              full_width = TRUE
+            ),
+
+            overview_field(
+              "ICD-10 Codes",
+              code_label,
+              full_width = TRUE
+            )
           )
         ),
 

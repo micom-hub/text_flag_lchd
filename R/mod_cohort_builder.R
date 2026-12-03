@@ -9,7 +9,7 @@ cohort_builder_ui <- function(id) {
 
       shiny::tags$p(
         class = "small text-muted",
-        "Similarity supports review, not identity or risk determination."
+        "Identify records based on similiarity criteria"
       ),
 
       bslib::layout_columns(
@@ -33,7 +33,7 @@ cohort_builder_ui <- function(id) {
 
       shiny::selectInput(
         ns("preset"),
-        "Similarity preset",
+        "Preset",
         choices = c(
           "Nearby age and time" = "nearby",
           "Same facility and ZIP" = "location",

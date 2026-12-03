@@ -483,3 +483,111 @@ mark {
   border: 1px solid #d99b9b !important;
   border-radius: 6px;
 }
+
+/* Buttons: keep labels on one line and allow space for their text. */
+.btn,
+button,
+.dataTables_wrapper .btn,
+.dt-container .btn {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+
+  width: auto;
+  height: auto;
+  flex-shrink: 0;
+
+  font-size: clamp(0.85rem, 0.8rem + 0.2vw, 1rem);
+  line-height: 1.25;
+}
+
+/* Small table buttons: maintain a readable, compact size. */
+table.dataTable .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: max-content;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.875rem;
+}
+
+/* Column headings: never split words or wrap labels. */
+table.dataTable thead th,
+table.dataTable thead td,
+table.dataTable .dt-column-title {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
+/* Action cells should not inherit the wrapping used for text context. */
+table.dataTable td:has(button),
+table.dataTable td:has(input[type="checkbox"]) {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
+/* Keep narrative/search context readable and wrapping normally. */
+.workflow-context-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workflow-action-cell {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  vertical-align: middle;
+}
+
+/* Record-details Overview bubble */
+
+.record-overview {
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  background-color: var(--workflow-tertiary, #eef3f8);
+  border: 1px solid #c7d5e3;
+  border-radius: 16px;
+}
+
+.record-overview-title {
+  margin: 0 0 1rem;
+  color: var(--workflow-primary, #00274c);
+  font-weight: 700;
+}
+
+.record-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+}
+
+.record-overview-field {
+  min-width: 0;
+}
+
+.record-overview-wide {
+  grid-column: 1 / -1;
+}
+
+.record-overview-label {
+  margin-bottom: 0.25rem;
+  color: #495057;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.record-overview-value {
+  color: #212529;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (max-width: 576px) {
+  .record-overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
