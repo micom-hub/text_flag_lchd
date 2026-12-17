@@ -14,7 +14,9 @@ required_packages <- c(
   "digest",
   "htmltools",
   "jsonlite",
-  "yaml"
+  "yaml",
+  "plotly",
+  "igraph"
 )
 
 missing_packages <- required_packages[
@@ -38,10 +40,12 @@ library(shiny)
 
 options(shiny.maxRequestSize = 30 * 1024^2)
 
+# all the helpers. I think shiny might do this anyway but to be safe
 source("R/helpers.R", local = TRUE)
 source("R/ingestion.R", local = TRUE)
 source("R/workflow_helpers.R", local = TRUE)
 source("R/mod_upload.R", local = TRUE)
+source("R/cohort_graph_helpers.R", local = TRUE)
 source("R/mod_cohort_builder.R", local = TRUE)
 source("R/mod_explorer.R", local = TRUE)
 

@@ -1,5 +1,5 @@
 # Color pallete used in the app
 # used to update bslib's bs_theme in app.R
-primary: "#132e43"
-secondary: "#2c6998"
-tertiary: "#EEF3F8"
+primary: "#005b00"
+secondary: "#202021"
+tertiary: "#1eb53a"
